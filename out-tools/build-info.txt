@@ -1,0 +1,4 @@
+clang-14: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]
+/usr/bin/aarch64-linux-gnu-ld: /tmp/rwtest-b3ec68.o: in function `_start':
+rwtest.c:(.text+0x554): undefined reference to `memset'
+clang-14: error: linker command failed with exit code 1 (use -v to see invocation)
