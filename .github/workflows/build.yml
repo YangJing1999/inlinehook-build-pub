@@ -1,0 +1,58 @@
+name: build-inlinehook
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch upstream source
+        run: |
+          git clone --depth 1 https://github.com/YangJing1999/Android-kernel-inline-hook-framework.git /tmp/src
+          sudo chmod -R 777 /tmp/src
+
+      - name: Build with DDK android13-5.15
+        continue-on-error: true
+        run: |
+          docker run --rm -v /tmp/src:/mnt/driver ghcr.io/ylarod/ddk:android13-5.15 bash -c '
+            sed -i "s/CONFIG_DEBUG_INFO_BTF=y/CONFIG_DEBUG_INFO_BTF=n/g" /opt/ddk/kdir/android13-5.15/.config 2>/dev/null || true
+            export PATH=/opt/ddk/clang/clang-r450784e/bin:$PATH
+            make -C /opt/ddk/kdir/android13-5.15 M=/mnt/driver ARCH=arm64 \
+              CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
+              CONFIG_DEBUG_INFO_BTF=n modules -j$(nproc) 2>&1 | tee /mnt/driver/build.log
+            exit ${PIPESTATUS[0]}
+          '
+          sudo chmod -R 777 /tmp/src
+          ls -l /tmp/src/*.ko || true
+
+      - name: Collect result
+        if: always()
+        run: |
+          mkdir -p out
+          cp /tmp/src/inlinehook.ko out/inlinehook.ko 2>/dev/null || true
+          {
+            echo "=== kmod info ==="
+            strings /tmp/src/inlinehook.ko 2>/dev/null | grep -E '^vermagic=|^name=|^depends=|^license=' || echo "no ko produced"
+            echo "=== sha256 ==="
+            sha256sum /tmp/src/inlinehook.ko 2>/dev/null || true
+            echo "=== build.log (last 600 lines) ==="
+            tail -n 600 /tmp/src/build.log 2>/dev/null || echo "no build log"
+          } > out/build-info.txt
+          head -n 40 out/build-info.txt
+
+      - name: Commit artifacts
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -f out
+          git commit -m "build: inlinehook.ko $(date -u +%Y%m%dT%H%M%SZ)" || true
+          git push || true
