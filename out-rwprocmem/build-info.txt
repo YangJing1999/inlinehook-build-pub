@@ -1,0 +1,18 @@
+=== files ===
+total 4
+-rw-r--r-- 1 runner runner 14 Nov 30 17:46 build-info.txt
+=== sha256 ===
+=== modinfo ===
+=== build.log (last 800 lines) ===
+  CC [M]  /mnt/driver/rwProcMem_module.o
+In file included from /mnt/driver/rwProcMem_module.c:1:
+In file included from /mnt/driver/rwProcMem_module.h:19:
+/mnt/driver/proc_maps.h:17:12: error: function 'get_proc_maps_list' has internal linkage but is not defined [-Werror,-Wundefined-internal]
+static int get_proc_maps_list(bool is_kernel_buf, struct pid* proc_pid_struct, char* buf, size_t buf_size);
+           ^
+/mnt/driver/rwProcMem_module.c:207:9: note: used here
+        return get_proc_maps_list(false, proc_pid_struct, (void*)(buf), hdr->buf_size - 1);
+               ^
+1 error generated.
+make[1]: *** [/opt/ddk/src/android13-5.15/scripts/Makefile.build:287: /mnt/driver/rwProcMem_module.o] Error 1
+make: *** [/opt/ddk/src/android13-5.15/Makefile:1970: /mnt/driver] Error 2
