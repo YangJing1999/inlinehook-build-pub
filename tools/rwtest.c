@@ -1,7 +1,6 @@
 /* minimal static arm64 client for rwProcMem33 proc node (no libc, raw syscalls) */
 
 typedef unsigned long u64;
-typedef unsigned int u32;
 typedef long i64;
 
 #define AT_FDCWD (-100)
@@ -32,6 +31,18 @@ static inline i64 s_exit(long c) { return sc(93, c, 0, 0, 0, 0, 0); }
 static inline i64 s_getpid(void) { return sc(172, 0, 0, 0, 0, 0, 0); }
 static inline i64 s_gettid(void) { return sc(178, 0, 0, 0, 0, 0, 0); }
 
+void *memset(void *p, int c, long n) {
+    char *q = (char *)p;
+    while (n-- > 0) *q++ = (char)c;
+    return p;
+}
+void *memcpy(void *d, const void *s, long n) {
+    char *a = (char *)d;
+    const char *b = (const char *)s;
+    while (n-- > 0) *a++ = *b++;
+    return d;
+}
+
 static void puts_(const char *s) {
     long n = 0;
     while (s[n]) n++;
@@ -49,7 +60,7 @@ static void put_hex(u64 v) {
     int i;
     puts_("0x");
     for (i = 15; i >= 0; i--) {
-        int d = (v >> (i * 4)) & 0xf;
+        int d = (int)((v >> (i * 4)) & 0xf);
         char c = d < 10 ? '0' + d : 'a' + d - 10;
         s_write(1, &c, 1);
     }
@@ -96,6 +107,7 @@ void _start(void) {
     int i, n;
     long fd;
     i64 r;
+    struct init_t zero;
     struct init_t *ini;
     long mypid = s_getpid();
     long mytid = s_gettid();
@@ -116,10 +128,8 @@ void _start(void) {
     puts_("opennode = "); put_dec(fd); puts_("\n");
     if (fd < 0) s_exit(1);
 
-    struct init_t zero;
-    for (i = 0; i < (int)sizeof(zero); i++) ((char *)&zero)[i] = 0;
     ini = (struct init_t *)(buf + sizeof(struct hdr_t));
-    *ini = zero;
+    memset(ini, 0, sizeof(struct init_t));
     ini->pid = (int)mypid;
     ini->tgid = (int)mytid;
     for (i = 0; i < 16 && comm[i]; i++) ini->name[i] = comm[i];
