@@ -1,0 +1,71 @@
+name: build-rwprocmem
+
+on:
+  push:
+    paths:
+      - '.github/workflows/build-rwprocmem.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch upstream rwProcMem33
+        run: |
+          curl -sSL -o /tmp/rw.zip https://codeload.github.com/abcz316/rwProcMem33/zip/refs/heads/master
+          unzip -q /tmp/rw.zip -d /tmp/rw
+          ls /tmp/rw/rwProcMem33-master
+
+      - name: Patch kernel version macro
+        run: |
+          F=/tmp/rw/rwProcMem33-master/rwProcMem33Module/rwProcMem_module/ver_control.h
+          sed -i 's|^#define MY_LINUX_VERSION_CODE KERNEL_VERSION(6,6,30)|#define MY_LINUX_VERSION_CODE KERNEL_VERSION(5,15,119)|' $F
+          grep -n 'MY_LINUX_VERSION_CODE KERNEL_VERSION' $F | tail -3
+
+      - name: Build module (DDK android13-5.15)
+        continue-on-error: true
+        run: |
+          MOD=/tmp/rw/rwProcMem33-master/rwProcMem33Module/rwProcMem_module
+          sudo chmod -R 777 /tmp/rw
+          docker run --rm -v $MOD:/mnt/driver ghcr.io/ylarod/ddk:android13-5.15 bash -c '
+            sed -i "s/CONFIG_DEBUG_INFO_BTF=y/CONFIG_DEBUG_INFO_BTF=n/g" /opt/ddk/kdir/android13-5.15/.config 2>/dev/null || true
+            export PATH=/opt/ddk/clang/clang-r450784e/bin:$PATH
+            make -C /opt/ddk/kdir/android13-5.15 M=/mnt/driver ARCH=arm64 \
+              CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
+              CONFIG_DEBUG_INFO_BTF=n modules -j$(nproc) 2>&1 | tee /mnt/driver/build.log
+            exit ${PIPESTATUS[0]}
+          '
+          sudo chmod -R 777 /tmp/rw
+          ls -l $MOD/*.ko || true
+
+      - name: Collect result
+        if: always()
+        run: |
+          MOD=/tmp/rw/rwProcMem33-master/rwProcMem33Module/rwProcMem_module
+          mkdir -p out-rwprocmem
+          cp $MOD/*.ko out-rwprocmem/ 2>/dev/null || true
+          {
+            echo "=== files ==="
+            ls -l out-rwprocmem
+            echo "=== sha256 ==="
+            sha256sum out-rwprocmem/*.ko 2>/dev/null || true
+            echo "=== modinfo ==="
+            strings out-rwprocmem/*.ko 2>/dev/null | grep -E '^vermagic=|^name=|^depends=|^license=' || true
+            echo "=== build.log (last 800 lines) ==="
+            tail -n 800 $MOD/build.log 2>/dev/null || echo "no build log"
+          } > out-rwprocmem/build-info.txt
+          head -n 30 out-rwprocmem/build-info.txt
+
+      - name: Commit artifacts
+        if: always()
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -f out-rwprocmem
+          git commit -m "build: rwProcMem33 $(date -u +%Y%m%dT%H%M%SZ)" || true
+          git push || true
