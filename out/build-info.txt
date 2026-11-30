@@ -1,0 +1,19 @@
+=== kmod info ===
+license=GPL
+vermagic=5.15.202-android13-5.15.202_r00-dirty SMP preempt mod_unload modversions aarch64
+name=inlinehook
+depends=
+=== sha256 ===
+15780355a6ed1cc6a8f4ff1b9dfef4717a7e48e2e6121bccc69d5a88ebd5a2f3  /tmp/src/inlinehook.ko
+=== build.log (last 600 lines) ===
+  CC [M]  /mnt/driver/main.o
+  CC [M]  /mnt/driver/arch_helper.o
+  CC [M]  /mnt/driver/bypass.o
+  CC [M]  /mnt/driver/inline_hook.o
+  CC [M]  /mnt/driver/hook_vfs_read_test.o
+  AR [M]  /mnt/driver/inlinehook.o
+  LTO [M] /mnt/driver/inlinehook.lto.o
+  MODPOST /mnt/driver/Module.symvers
+  CC [M]  /mnt/driver/inlinehook.mod.o
+  LD [M]  /mnt/driver/inlinehook.ko
+  BTF [M] /mnt/driver/inlinehook.ko
