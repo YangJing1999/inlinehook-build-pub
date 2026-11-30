@@ -1,0 +1,44 @@
+name: build-rwtest
+
+on:
+  push:
+    paths:
+      - '.github/workflows/build-rwtest.yml'
+      - 'tools/rwtest.c'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile static arm64 helper
+        continue-on-error: true
+        run: |
+          mkdir -p out-tools
+          chmod -R 777 out-tools
+          docker run --rm -v $PWD:/w ghcr.io/ylarod/ddk:android13-5.15 bash -c '
+            export PATH=/opt/ddk/clang/clang-r450784e/bin:$PATH
+            clang --target=aarch64-linux-gnu -O2 -nostdlib -static -fno-stack-protector \
+              -fno-pic -no-pie -Wl,-e,_start -Wl,--build-id=none \
+              -o /w/out-tools/rwtest /w/tools/rwtest.c 2>&1 | tee /w/out-tools/rwtest-build.log
+            exit ${PIPESTATUS[0]}
+          '
+          file out-tools/rwtest || true
+
+      - name: Collect
+        if: always()
+        run: |
+          ls -l out-tools
+          sha256sum out-tools/rwtest 2>/dev/null >> out-tools/build-info.txt || true
+          tail -n 60 out-tools/rwtest-build.log >> out-tools/build-info.txt 2>/dev/null || true
+          cat out-tools/build-info.txt 2>/dev/null || true
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -f out-tools
+          git commit -m "build: rwtest $(date -u +%Y%m%dT%H%M%SZ)" || true
+          git push || true
