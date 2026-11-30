@@ -48,6 +48,11 @@ static void puts_(const char *s) {
     while (s[n]) n++;
     s_write(1, s, n);
 }
+static void mark(const char *s) {
+    puts_("[mark] ");
+    puts_(s);
+    puts_("\n");
+}
 static void put_dec(long v) {
     char t[24];
     int i = 0;
@@ -107,10 +112,14 @@ void _start(void) {
     int i, n;
     long fd;
     i64 r;
-    struct init_t zero;
     struct init_t *ini;
-    long mypid = s_getpid();
-    long mytid = s_gettid();
+    long mypid;
+    long mytid;
+
+    mark("m-0 enter");
+    mypid = s_getpid();
+    mytid = s_gettid();
+    mark("m-1 gotpid");
 
     comm[0] = 0;
     fd = s_open("/proc/self/comm", O_RDONLY);
@@ -121,12 +130,14 @@ void _start(void) {
         }
         s_close(fd);
     }
+    mark("m-2 gotcomm");
     puts_("mypid="); put_dec(mypid); puts_(" tgid="); put_dec(mytid);
     puts_(" comm="); puts_(comm); puts_("\n");
 
     fd = s_open("/proc/" KEY "/" KEY, O_RDWR);
     puts_("opennode = "); put_dec(fd); puts_("\n");
     if (fd < 0) s_exit(1);
+    mark("m-3 opened node");
 
     ini = (struct init_t *)(buf + sizeof(struct hdr_t));
     memset(ini, 0, sizeof(struct init_t));
@@ -141,13 +152,15 @@ void _start(void) {
         s_close(fd);
     }
     puts_("auxv_size="); put_dec(ini->auxv_size); puts_("\n");
-
     fd = s_open("/proc/" KEY "/" KEY, O_RDWR);
+    mark("m-4 calling init");
     r = do_cmd(fd, 1, 0, 0, 0, sizeof(struct init_t));
     report("CMD_INIT_DEVICE_INFO", r);
+    mark("m-5 init done");
 
     r = do_cmd(fd, 9, 0, 0, 0, 0);
     report("CMD_GET_PID_LIST(count)", r);
+    mark("m-6 pidlist done");
 
     long target = 1;
     {
@@ -160,10 +173,12 @@ void _start(void) {
     if (r < 0) { puts_("stop: open failed\n"); s_exit(2); }
     u64 handle = *(u64 *)(buf + sizeof(struct hdr_t));
     puts_("handle="); put_hex(handle); puts_("\n");
+    mark("m-7 opened process");
 
     r = do_cmd(fd, 6, handle, 0, 0, 0);
     report("CMD_MAPS_COUNT", r);
     long cnt = r;
+    mark("m-8 maps count done");
 
     if (cnt > 0) {
         long lim = cnt > 60 ? 60 : cnt;
@@ -180,6 +195,7 @@ void _start(void) {
             puts_(" r="); put_dec(e[16]); puts_(" w="); put_dec(e[17]);
             puts_(" x="); put_dec(e[18]); puts_(" path="); puts_(e + 20); puts_("\n");
         }
+        mark("m-9 maps list done");
         long idx = -1;
         for (k = 0; k < got; k++) {
             char *e = buf + sizeof(struct hdr_t) + k * MAP_ENTRY;
@@ -204,6 +220,7 @@ void _start(void) {
                 for (k = 0; k < r && k < 8; k++) { puts_(" "); put_hex((u64)(unsigned char)d[k]); }
                 puts_("\n");
             }
+            mark("m-10 read done");
         }
     }
 
